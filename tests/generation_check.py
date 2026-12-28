@@ -120,7 +120,9 @@ def check_structure(out: Path, sc: dict) -> None:
     # it exists to close. Also no secrets forwarded — it must run on Dependabot.
     scan = ci["jobs"].get("secrets") or {}
     if not str(scan.get("uses", "")).endswith(f"_secrets.yml@{SHA}"):
-        fail(f"{sc['name']}: no secrets job pinned to _secrets.yml@profile SHA: {scan.get('uses')!r}")
+        # The value is deliberately not printed: it comes from a job keyed
+        # "secrets", which CodeQL's clear-text-logging query treats as secret.
+        fail(f"{sc['name']}: no secrets job pinned to _secrets.yml@profile SHA")
     if scan.get("secrets") or scan.get("if"):
         fail(f"{sc['name']}: secrets job is conditional or forwards secrets")
     sca = sc["data"].get("semgrep_sca_mode", "none") == "ci-platform"
