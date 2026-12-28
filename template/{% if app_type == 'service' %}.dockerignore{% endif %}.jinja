@@ -1,0 +1,8 @@
+# Allow-list: only what the image needs. Anything not re-included here never
+# reaches the build context, so a stray .env or key file cannot be copied in.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!{{ package_name }}/
+**/__pycache__

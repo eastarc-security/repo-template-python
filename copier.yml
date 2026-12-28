@@ -1,0 +1,117 @@
+# Copier configuration for the Python paved road.
+#
+# Three tiers, the same model as repo-template-dotnet:
+#   Tier 1 — asked per repository in the wizard (below, first block)
+#   Tier 2 — account/org-wide answers, supplied by a profile (profiles/*.yml)
+#   Tier 3 — tool versions, rulesets and thresholds, inside the reusable
+#            workflows in .github/workflows/_*.yml, never in a generated repo
+#
+#   copier copy   --data-file profiles/flys3c.yml <template> <destination>
+#   copier update --defaults --data-file profiles/flys3c.yml
+
+_min_copier_version: "9.4"
+_subdirectory: template
+_answers_file: .copier-answers.yml
+
+# ---------------------------------------------------------------- Tier 1
+project_name:
+  type: str
+  help: Repository name (lowercase, hyphens), e.g. vuln-prioritizer
+  validator: >-
+    {% if not (project_name | regex_search('^[a-z][a-z0-9]*(-[a-z0-9]+)*$')) %}
+    project_name must be lowercase letters and digits separated by single hyphens.
+    {% endif %}
+
+package_name:
+  type: str
+  help: Python import package name
+  default: "{{ project_name | replace('-', '_') }}"
+  validator: >-
+    {% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}
+    package_name must be a valid lowercase Python identifier.
+    {% endif %}
+
+description:
+  type: str
+  help: One-line description
+  default: ""
+
+owning_team:
+  type: str
+  help: CODEOWNERS owner — a user (@FlyS3c) or a team (@your-org/platform)
+  validator: >-
+    {% if not (owning_team | regex_search('^@[A-Za-z0-9][A-Za-z0-9-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?$')) %}
+    owning_team must be @user or @org/team. Got: '{{ owning_team }}'
+    {% endif %}
+
+app_type:
+  type: str
+  help: What kind of project
+  default: service
+  choices:
+    "Web service — FastAPI, settings, health endpoint, hardened Dockerfile": service
+    "Library or CLI — no web server, no container": library
+
+python_version:
+  type: str
+  help: Python version
+  default: "3.12"
+  choices: ["3.12", "3.13"]
+
+coverage_threshold:
+  type: int
+  help: Minimum test coverage (%) enforced in CI
+  default: 80
+  validator: >-
+    {% if coverage_threshold < 0 or coverage_threshold > 100 %}
+    coverage_threshold must be between 0 and 100.
+    {% endif %}
+
+# ---------------------------------------------------------------- Tier 2
+workflow_repo:
+  type: str
+  help: owner/repo holding the reusable workflows (from the profile)
+  default: eastarc-security/repo-template-python
+
+workflow_ref:
+  type: str
+  help: Commit SHA of the reusable workflows (from the profile)
+  validator: >-
+    {% if not (workflow_ref | regex_search('^[0-9a-f]{40}$')) %}
+    workflow_ref must be a full 40-character commit SHA. Set it in the profile
+    with a SHA, never a tag — a tag can be repointed.
+    {% endif %}
+
+workflow_version:
+  type: str
+  help: Human label for workflow_ref, e.g. workflows/v1.0.0
+  default: ""
+
+semgrep_mode:
+  type: str
+  help: ci-platform (Semgrep AppSec Platform, needs SEMGREP_APP_TOKEN) or ci-community (no account)
+  default: ci-community
+  choices: [ci-platform, ci-community]
+
+semgrep_sca_mode:
+  type: str
+  help: none, or ci-platform (Semgrep Supply Chain on every PR and push; needs SEMGREP_APP_TOKEN)
+  default: none
+  choices: [none, ci-platform]
+  validator: >-
+    {% if semgrep_sca_mode == 'ci-platform' and semgrep_mode != 'ci-platform' %}
+    semgrep_sca_mode ci-platform needs semgrep_mode ci-platform: Supply Chain is an
+    AppSec Platform product, and both scans use the same SEMGREP_APP_TOKEN.
+    {% endif %}
+
+dependabot_enabled:
+  type: bool
+  default: true
+
+precommit_enabled:
+  type: bool
+  default: true
+
+_exclude:
+  - copier.yml
+  - .git

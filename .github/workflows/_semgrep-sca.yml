@@ -1,0 +1,104 @@
+# Reusable workflow: Semgrep Supply Chain (SCA) for Python repositories.
+#
+# Runs ALONGSIDE Dependabot, not instead of it. Dependabot opens update pull
+# requests for every advisory; Supply Chain adds reachability — whether the
+# vulnerable function is actually called from this code — so the findings that
+# block a pull request are the ones that matter.
+#
+# Unlike the .NET SCA workflow this runs on pull requests too: Python resolution
+# reads the committed uv.lock and executes nothing from the project or its
+# dependencies, so a pull request cannot make it run code.
+#
+# Called only when the profile sets semgrep_sca_mode: ci-platform. Gating a job
+# with `if:` instead would report it skipped, and GitHub counts a skipped
+# required check as passing.
+name: Reusable SCA
+
+on:
+  workflow_call:
+    secrets:
+      # required: Supply Chain is an AppSec Platform product with no Community
+      # Edition fallback, so there is no mode this workflow runs in without it.
+      SEMGREP_APP_TOKEN:
+        description: Semgrep AppSec Platform token, with Supply Chain enabled.
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -Eeuo pipefail {0}
+
+jobs:
+  supply-chain:
+    # Named for the ROLE, not the vendor, matching `SAST` in _semgrep.yml.
+    name: SCA
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # DELIBERATE EXCEPTION, as in _semgrep.yml: `semgrep ci` runs its own git
+      # fetch to resolve the diff baseline and fails without credentials. The
+      # token is read-only for a repository this job already has checked out,
+      # and nothing in this job executes project code.
+      - name: Checkout
+        # zizmor: ignore[artipacked]
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      # ADOPTION RULE, identical to SAST: a pull request is blocked only by
+      # findings it INTRODUCES, never by the pre-existing backlog.
+      - name: Semgrep — supply chain, diff-aware, blocking
+        if: github.event_name == 'pull_request'
+        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        with:
+          label: SCA
+          # --supply-chain restricts this to SCA; without it a deployment with
+          # both products enabled would re-run SAST here under the wrong name.
+          # --no-suppress-errors is LOAD-BEARING: the default makes `semgrep ci`
+          # report a clean scan it did not perform, and exit 0.
+          args: >-
+            ci --supply-chain --no-suppress-errors
+            --baseline-commit ${{ github.event.pull_request.base.sha }}
+          semgrep-app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
+          fail-on-findings: 'true'
+          # Fails CLOSED on a broken scanner: a supply-chain scan that silently
+          # never ran is the failure this workflow exists to prevent.
+          fail-on-tool-error: 'true'
+          # Semgrep exits 0 when a lockfile fails to parse, so the exit code
+          # cannot tell "clean" from "read nothing". This checks its verdict.
+          require-resolution: 'true'
+          findings-hint: >-
+            This pull request introduces a dependency with a known vulnerability
+            that Semgrep considers relevant. Pre-existing findings never block.
+          invalid-key-hint: >-
+            Supply Chain has no Community Edition fallback, so this scanned
+            NOTHING. Check SEMGREP_APP_TOKEN and that Supply Chain is enabled.
+          tool-failure-hint: >-
+            Dependencies were NOT scanned. Check that uv.lock is committed and
+            parses, and that the diff baseline could be fetched.
+
+      # Pushes to main: the whole backlog, never blocking on findings, but
+      # failing if nothing was scanned.
+      - name: Semgrep — supply chain, full scan
+        if: github.event_name != 'pull_request'
+        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        with:
+          label: SCA
+          args: ci --supply-chain --no-suppress-errors
+          semgrep-app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
+          fail-on-findings: 'false'
+          fail-on-tool-error: 'true'
+          require-resolution: 'true'
+          findings-hint: >-
+            Semgrep Supply Chain reported existing findings on the default
+            branch. These do not block — triage them in Semgrep.
+          invalid-key-hint: >-
+            Supply Chain has no Community Edition fallback, so this scanned
+            NOTHING.
+          tool-failure-hint: >-
+            Dependencies were NOT scanned. Check that uv.lock is committed and parses.

@@ -1,0 +1,54 @@
+# {{ project_name }}
+
+{{ description }}
+
+## Getting started
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv lock                 # first time only: creates uv.lock — commit it
+uv sync --all-groups
+uv run pytest
+{%- if app_type == 'service' %}
+cp .env.example .env
+uv run uvicorn {{ package_name }}.main:app --reload
+{%- endif %}
+```
+{%- if precommit_enabled %}
+
+Local hooks (secret scanning, ruff, zizmor): `uv tool install pre-commit && pre-commit install`.
+{%- endif %}
+
+## CI
+
+`.github/workflows/ci.yml` calls pinned reusable workflows in `{{ workflow_repo }}`:
+
+| Check | What it does |
+| --- | --- |
+| `python / Lint, type-check and test` | ruff, mypy (strict), pytest with ≥{{ coverage_threshold }}% coverage, pip-audit on locked dependencies |
+{%- if app_type == 'service' %}
+| `python / Container build` | builds the Dockerfile and fails if the image runs as root |
+{%- endif %}
+| `actions / Workflow analysis` | zizmor on GitHub Actions configuration |
+| `security / SAST` | Semgrep ({{ semgrep_mode }}); on PRs blocks only new high-severity findings |
+{%- if semgrep_sca_mode == 'ci-platform' %}
+| `supply-chain / SCA` | Semgrep Supply Chain on `uv.lock`; on PRs blocks only newly introduced reachable vulnerabilities (Dependabot still opens the update PRs) |
+{%- endif %}
+
+## Repository setup (once)
+
+Settings that have no file representation:
+{%- if semgrep_mode == 'ci-platform' %}
+
+- `gh secret set SEMGREP_APP_TOKEN` — Semgrep AppSec Platform token (CI SAST fails without it).
+{%- endif %}
+- Settings → Code security: enable **Dependabot alerts**, **secret scanning** and **push protection**.
+- Settings → Rules → Rulesets, for `main`: require a pull request and the status checks above,
+  block force pushes (enforced on public repos, or private repos on a paid plan).
+- Optional: request **Copilot code review** automatically in the same ruleset.
+
+## About this repository
+
+Generated from [`repo-template-python`](https://github.com/{{ workflow_repo }}). To pull template
+changes: `copier update --defaults --data-file <profile>` from a clean working tree.

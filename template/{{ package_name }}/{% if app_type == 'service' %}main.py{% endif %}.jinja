@@ -1,0 +1,27 @@
+"""Application entry point: `uvicorn {{ package_name }}.main:app`."""
+
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
+
+from {{ package_name }} import __version__
+from {{ package_name }}.settings import Settings, get_settings
+
+# Interactive docs are off unless explicitly running in development: they
+# advertise every endpoint and schema to anyone who can reach the service.
+_settings = get_settings()
+_docs = _settings.environment == "development"
+
+app = FastAPI(
+    title="{{ project_name }}",
+    version=__version__,
+    docs_url="/docs" if _docs else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _docs else None,
+)
+
+
+@app.get("/healthz")
+def healthz(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, str]:
+    """Liveness probe. Reports nothing sensitive."""
+    return {"status": "ok", "environment": settings.environment}

@@ -1,0 +1,12 @@
+import pytest
+
+from {{ package_name }}.core import greet
+
+
+def test_greet_trims_whitespace() -> None:
+    assert greet("  Ada ") == "Hello, Ada!"
+
+
+def test_greet_rejects_empty_name() -> None:
+    with pytest.raises(ValueError, match="must not be empty"):
+        greet("   ")

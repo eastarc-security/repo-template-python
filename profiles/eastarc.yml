@@ -1,0 +1,16 @@
+# EastArc Security (eastarc-security organization) — Tier 2 answers.
+#
+#   copier copy   --data-file profiles/eastarc.yml https://github.com/eastarc-security/repo-template-python.git ./my-project
+#   copier update --defaults --data-file profiles/eastarc.yml
+workflow_repo: eastarc-security/repo-template-python
+# A commit SHA, never a tag. Resolve with:
+#   gh api repos/eastarc-security/repo-template-python/commits/workflows/vX.Y.Z --jq .sha
+workflow_ref: "0000000000000000000000000000000000000000"
+workflow_version: workflows/v1.0.0
+# SEMGREP_APP_TOKEN is an ORGANIZATION secret, set once:
+#   gh secret set SEMGREP_APP_TOKEN --org eastarc-security --visibility all
+semgrep_mode: ci-platform
+# Supply Chain alongside Dependabot (reachability-aware findings + update PRs).
+semgrep_sca_mode: ci-platform
+dependabot_enabled: true
+precommit_enabled: true

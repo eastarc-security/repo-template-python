@@ -1,0 +1,15 @@
+# Keeps this repository's own pins current — including the SHA pins inside the
+# reusable workflows that every generated repository executes.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    labels: [dependencies, github-actions]
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,69 @@
+# Intentionally thin: it only calls versioned reusable workflows in
+# {{ workflow_repo }}. Do not inline build, test or scan steps here — those live
+# in the template repository so a fix reaches every repository via `copier update`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: {% raw %}${{ github.event_name == 'pull_request' }}{% endraw %}
+
+# Nothing at workflow level; each job grants only what it needs.
+permissions: {}
+
+jobs:
+  # Job ids are part of the status check names ("python / Lint, type-check and
+  # test", "actions / Workflow analysis", "security / SAST"). Renaming one renames
+  # a required check, and a rule that matches nothing silently stops being required.
+  python:
+    permissions:
+      contents: read
+    # Pinned to an immutable commit SHA, not a tag. Moved by `copier update`.
+    uses: {{ workflow_repo }}/.github/workflows/_python-ci.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}
+    with:
+      python-version: "{{ python_version }}"
+      package: {{ package_name }}
+      coverage-threshold: {{ coverage_threshold }}
+{%- if app_type == 'service' %}
+      container: true
+{%- endif %}
+
+  actions:
+    permissions:
+      contents: read
+    uses: {{ workflow_repo }}/.github/workflows/_workflow-analysis.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}
+
+  security:
+{%- if semgrep_mode == 'ci-platform' %}
+    # Dependabot PRs get no repository secrets, so a ci-platform scan would fail
+    # on every one of them for want of a token, not because of the change.
+    if: github.actor != 'dependabot[bot]'
+{%- endif %}
+    permissions:
+      contents: read
+    uses: {{ workflow_repo }}/.github/workflows/_semgrep.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}
+    with:
+      edition: {{ semgrep_mode }}
+{%- if semgrep_mode == 'ci-platform' %}
+    # By name, never `secrets: inherit`, which forwards every secret.
+    secrets:
+      SEMGREP_APP_TOKEN: {% raw %}${{ secrets.SEMGREP_APP_TOKEN }}{% endraw %}
+{%- endif %}
+{%- if semgrep_sca_mode == 'ci-platform' %}
+
+  # Semgrep Supply Chain, alongside Dependabot: Dependabot opens update PRs,
+  # Supply Chain blocks a PR only on a newly introduced vulnerable dependency
+  # that is reachable from this code. Check name: `supply-chain / SCA`.
+  supply-chain:
+    if: github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+    uses: {{ workflow_repo }}/.github/workflows/_semgrep-sca.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}
+    secrets:
+      SEMGREP_APP_TOKEN: {% raw %}${{ secrets.SEMGREP_APP_TOKEN }}{% endraw %}
+{%- endif %}

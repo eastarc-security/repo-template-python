@@ -1,0 +1,27 @@
+# Review guidance
+
+## Project
+
+{{ project_name }}: {{ description or 'Python ' ~ app_type }}. Python {{ python_version }}, managed with uv
+(`uv.lock` is hash-pinned and authoritative){% if app_type == 'service' %}; FastAPI service in `{{ package_name }}/main.py`, settings via pydantic-settings{% endif %}.
+
+## What to prioritize
+
+Report findings with a concrete failure scenario (the input or state that makes the code wrong).
+In order:
+
+1. **Secrets** in code, tests, logs, comments, or committed config (`.env` must never be committed).
+2. **Authentication and authorization** on every new endpoint or entry point; never trust a
+   client-supplied identifier for an authorization decision; tenant-scope every query.
+3. **Injection**: string-built SQL, `subprocess` with `shell=True` or input-built arguments, file
+   paths from input, `pickle`/`yaml.load` on untrusted data, template rendering without autoescape,
+   CSV formula injection in exports.
+4. **Sensitive data** newly logged or returned; error responses that leak stack traces or internals.
+5. **Dependencies**: changes to `pyproject.toml` without a matching `uv.lock` change, unpinned or
+   unnecessary additions.
+6. **GitHub Actions**: unpinned actions, broad `permissions:`, `${{ '{{' }} github.event.* {{ '}}' }}` in `run:`.
+7. Correctness bugs and missing tests for failure paths.
+
+## What to skip
+
+Formatting and import order (ruff enforces them), and type annotations mypy already checks.

@@ -1,0 +1,8 @@
+# Last matching pattern wins.
+* {{ owning_team }}
+
+# Pipeline and dependency configuration: a change here changes what runs in CI.
+/.github/ {{ owning_team }}
+/.copier-answers.yml {{ owning_team }}
+/pyproject.toml {{ owning_team }}
+/uv.lock {{ owning_team }}

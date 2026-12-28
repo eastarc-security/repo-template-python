@@ -1,0 +1,123 @@
+# Reusable workflow, consumed by generated repositories. Tier 3: tool versions and
+# the order of checks belong here, not in the generated caller, so a fix lands in
+# every repository on its next profile bump.
+#
+# Everything installs from the committed uv.lock (`uv sync --locked`), which is
+# hash-pinned. A missing or stale lockfile fails the build rather than resolving
+# something new on the runner.
+name: Reusable Python CI
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: Python version to test on.
+        type: string
+        required: true
+      package:
+        description: Import package to measure coverage for.
+        type: string
+        required: true
+      coverage-threshold:
+        description: Minimum total coverage (%). 0 reports without gating.
+        type: number
+        required: false
+        default: 80
+      container:
+        description: Build the Dockerfile and verify the image does not run as root.
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # -Eeuo pipefail: without it a failing command mid-pipeline is ignored.
+    shell: bash --noprofile --norc -Eeuo pipefail {0}
+
+env:
+  # Tier 3: one uv version for every repository, bumped here.
+  UV_VERSION: "0.14.0"
+
+jobs:
+  build:
+    name: Lint, type-check and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ inputs.python-version }}
+          enable-cache: false
+
+      - name: Install locked dependencies
+        # --locked fails if uv.lock is missing or does not match pyproject.toml.
+        run: uv sync --locked --all-groups
+
+      - name: Ruff lint
+        run: uv run --no-sync ruff check --output-format=github .
+
+      - name: Ruff formatting
+        run: uv run --no-sync ruff format --check .
+
+      - name: Mypy
+        run: uv run --no-sync mypy .
+
+      - name: Tests and coverage
+        env:
+          PACKAGE: ${{ inputs.package }}
+          THRESHOLD: ${{ inputs.coverage-threshold }}
+        run: |
+          uv run --no-sync pytest \
+            --cov="$PACKAGE" \
+            --cov-report=term-missing \
+            --cov-fail-under="$THRESHOLD"
+
+      - name: Dependency audit
+        # Audits exactly what ships: the runtime dependencies from the lockfile,
+        # with hashes, not whatever pip would resolve today.
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt \
+            > "$RUNNER_TEMP/requirements.txt"
+          uv run --no-sync pip-audit \
+            --requirement "$RUNNER_TEMP/requirements.txt" \
+            --require-hashes --disable-pip --progress-spinner off
+
+  container:
+    name: Container build
+    if: inputs.container
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        env:
+          IMAGE: ci-image:${{ github.sha }}
+        run: docker build --tag "$IMAGE" .
+
+      - name: Image does not run as root
+        env:
+          IMAGE: ci-image:${{ github.sha }}
+        run: |
+          user="$(docker image inspect "$IMAGE" --format '{{.Config.User}}')"
+          case "$user" in
+            '' | root | 0 | 0:*) echo "::error::image runs as root (User='$user')"; exit 1 ;;
+          esac
+          echo "image user: $user"

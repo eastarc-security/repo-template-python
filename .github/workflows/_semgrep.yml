@@ -1,0 +1,166 @@
+# Reusable workflow, consumed by generated repositories. Tier 3: ruleset choices,
+# severity thresholds and tool versions belong here, not in the generated caller.
+#
+# SEPARATE FROM _python-ci.yml ON PURPOSE. An organization running Semgrep outside
+# the pipeline (semgrep_mode: managed) simply does not call this workflow, so the
+# check is absent. Gating a job with `if:` would not do: a skipped job reports as
+# skipped, and GitHub counts a skipped required check as PASSING — which would
+# leave a green SAST check enforcing nothing.
+#
+# Mirrors repo-template-dotnet's _semgrep.yml with the Python ruleset, so the check
+# reads `security / SAST` in Python and .NET repositories alike.
+name: Reusable SAST
+
+on:
+  workflow_call:
+    inputs:
+      edition:
+        description: >-
+          `ci-community` or `ci-platform`. Which scanner runs is TOLD to this
+          workflow, never derived from whether a token was forwarded. Deriving
+          it would let a removed secret select a weaker scanner with the check
+          still green.
+        type: string
+        required: true
+    secrets:
+      # Every secret a caller forwards must be declared here. See "Profiles" in
+      # repo-template-dotnet README.md for how `ci_secrets` drives what a caller sends.
+      #
+      # Still optional, because `ci-community` forwards nothing. The caller is
+      # responsible for pairing the token with the edition, and copier refuses
+      # `ci-platform` without it at generation time.
+      SEMGREP_APP_TOKEN:
+        description: Semgrep AppSec Platform token. Required when edition is ci-platform.
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # -Eeuo pipefail: without it a failing command mid-pipeline is ignored.
+    shell: bash --noprofile --norc -Eeuo pipefail {0}
+
+jobs:
+  sast:
+    # Named for the ROLE, not the vendor: required status checks match on this
+    # name, so "Semgrep" would silently stop matching after a scanner swap.
+    name: SAST
+    # Deliberately NOT a caller input: static analysis reads source and has no
+    # reason to follow the build onto a Windows runner.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # DELIBERATE EXCEPTION: `semgrep ci` runs its own git fetches and fails
+      # without credentials. The token here is READ-ONLY for a repository this
+      # step already has checked out. Does NOT generalize — every job in
+      # _python-ci.yml keeps persist-credentials: false. See "Why the SAST
+      # workflow keeps its credentials" in repo-template-dotnet README.md.
+      - name: Checkout
+        # zizmor: ignore[artipacked]
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+          # Diff-aware scanning needs the merge base, which a shallow clone lacks.
+          fetch-depth: 0
+
+      # Install, scan and exit-code interpretation live in a shared action, so
+      # SAST and SCA cannot drift apart on what exit 13 means or which semgrep
+      # version runs.
+      #
+      # FOUR STEPS, not two: the edition decides which scanner runs and the event
+      # decides whether findings block, and those are independent. A single step
+      # branching on both inside `args` would put the choice in a `${{ }}`
+      # expression, where a reviewer cannot see which combination they are
+      # reading. Each step below states one combination outright.
+      #
+      # A SECOND PIN. Bumping `workflow_ref` in a profile does not move this — it
+      # is updated here when eastarc-security/workflows releases, and Dependabot rewrites
+      # it. Same trade as _semgrep-to-ghas.yml.
+
+      # ADOPTION RULE: a PR is blocked only by high-severity findings introduced
+      # BY THAT PR, never by the pre-existing backlog.
+      - name: Semgrep — diff-aware, blocking on high severity
+        if: github.event_name == 'pull_request' && inputs.edition == 'ci-platform'
+        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        with:
+          label: SAST
+          # --no-suppress-errors is LOAD-BEARING: the default makes `semgrep ci`
+          # report a clean scan it did not perform, and exit 0.
+          # --code restricts this to SAST: a deployment with Supply Chain enabled
+          # would otherwise run SCA here too, under the SAST check name and
+          # without the flags _semgrep-sca.yml sets.
+          args: >-
+            ci --code --no-suppress-errors
+            --baseline-commit ${{ github.event.pull_request.base.sha }}
+          semgrep-app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
+          fail-on-findings: 'true'
+          # Fails OPEN on a broken scanner, unlike SCA. Only safe because the
+          # action still emits an error annotation saying nothing was scanned —
+          # if that is ever removed, revisit this with it. See "Instructions
+          # steer; controls enforce" in repo-template-dotnet README.md.
+          fail-on-tool-error: 'false'
+          findings-hint: >-
+            Semgrep found high-severity findings introduced by this pull request.
+            Details are above; pre-existing findings never block.
+          tool-failure-hint: >-
+            Your code was NOT scanned. Common causes: the diff baseline could not
+            be fetched, an invalid or expired token (13), a usage limit reached,
+            or the rule registry being unreachable.
+
+      - name: Semgrep — diff-aware, blocking on high severity (Community Edition)
+        if: github.event_name == 'pull_request' && inputs.edition != 'ci-platform'
+        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        with:
+          label: SAST
+          # Community Edition: local rulesets, no account, no token. The ruleset
+          # is the one Python-specific thing in this workflow, which is why it is
+          # named by the caller and not by the shared action.
+          args: >-
+            scan --config p/python --config p/secrets
+            --baseline-commit ${{ github.event.pull_request.base.sha }}
+            --severity ERROR --error --quiet
+          fail-on-findings: 'true'
+          fail-on-tool-error: 'false'
+          findings-hint: >-
+            Semgrep found high-severity findings introduced by this pull request.
+            Details are above; pre-existing findings never block.
+          tool-failure-hint: >-
+            Your code was NOT scanned. Common causes: the diff baseline could not
+            be fetched, or a ruleset that could not be downloaded.
+
+      # On push, report the whole backlog but never block — on findings OR on a
+      # tool failure. `continue-on-error` is not used: it marks the step failed
+      # in the UI while passing the job, which reads as a broken build nobody
+      # needs to act on. The action returning 0 says the same thing honestly.
+      - name: Semgrep — full scan, non-blocking
+        if: github.event_name != 'pull_request' && inputs.edition == 'ci-platform'
+        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        with:
+          label: SAST
+          args: ci --code --no-suppress-errors
+          semgrep-app-token: ${{ secrets.SEMGREP_APP_TOKEN }}
+          fail-on-findings: 'false'
+          fail-on-tool-error: 'false'
+          findings-hint: >-
+            Semgrep reported existing findings. These do not block, by design —
+            only findings introduced by a pull request do.
+          tool-failure-hint: >-
+            Nothing was scanned. This step never blocks, so a persistent failure
+            here stays invisible unless someone reads it.
+
+      - name: Semgrep — full scan, non-blocking (Community Edition)
+        if: github.event_name != 'pull_request' && inputs.edition != 'ci-platform'
+        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        with:
+          label: SAST
+          args: scan --config p/python --config p/secrets --quiet
+          fail-on-findings: 'false'
+          fail-on-tool-error: 'false'
+          findings-hint: >-
+            Semgrep reported existing findings. These do not block, by design —
+            only findings introduced by a pull request do.
+          tool-failure-hint: >-
+            Nothing was scanned. This step never blocks, so a persistent failure
+            here stays invisible unless someone reads it.

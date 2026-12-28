@@ -1,0 +1,16 @@
+# FlyS3c (personal repositories) — Tier 2 answers.
+#
+#   copier copy   --data-file profiles/flys3c.yml https://github.com/eastarc-security/repo-template-python.git ./my-project
+#   copier update --defaults --data-file profiles/flys3c.yml
+#
+# The reusable workflows live in the public eastarc-security/repo-template-python,
+# so personal and organization repositories run the same pinned pipeline.
+workflow_repo: eastarc-security/repo-template-python
+workflow_ref: "0000000000000000000000000000000000000000"
+workflow_version: workflows/v1.0.0
+# Personal accounts have no organization secrets: set per repository with
+#   gh secret set SEMGREP_APP_TOKEN --repo FlyS3c/<repo>
+semgrep_mode: ci-platform
+semgrep_sca_mode: ci-platform
+dependabot_enabled: true
+precommit_enabled: true

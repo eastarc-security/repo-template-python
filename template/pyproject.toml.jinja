@@ -1,0 +1,76 @@
+[project]
+name = "{{ project_name }}"
+version = "0.1.0"
+description = "{{ description }}"
+readme = "README.md"
+requires-python = ">={{ python_version }},<{{ python_version.split('.')[0] }}.{{ python_version.split('.')[1] | int + 1 }}"
+dependencies = [
+{%- if app_type == 'service' %}
+    "fastapi>=0.160,<1",
+    "uvicorn>=0.58,<1",
+    "pydantic-settings>=2.16,<3",
+{%- endif %}
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",
+    "pytest-cov>=7.1,<8",
+    "ruff>=0.17.8,<0.18",
+    "mypy>=2.5,<3",
+    "pip-audit>=2.10.1,<3",  # checks locked dependencies against known vulnerabilities
+{%- if app_type == 'service' %}
+    "httpx2>=2.18,<3",  # required by FastAPI/Starlette's TestClient (tests only)
+{%- endif %}
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["{{ package_name }}"]
+
+[tool.uv]
+# Installs and lockfile resolution only consider releases at least this old.
+# Malicious releases are usually detected and yanked within days.
+exclude-newer = "7 days"
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py{{ python_version | replace('.', '') }}"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import sorting
+    "B",       # bugbear: likely bugs
+    "UP",      # pyupgrade: modern syntax
+    "S",       # bandit: security checks
+    "RUF",     # ruff-specific
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest relies on plain `assert`.
+"tests/**" = ["S101"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "{{ python_version }}"
+strict = true
+exclude = ["^\\.venv/"]
+{%- if app_type == 'service' %}
+plugins = ["pydantic.mypy"]
+{%- endif %}
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+# Treat warnings (especially deprecations) as failures so they get fixed early.
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true

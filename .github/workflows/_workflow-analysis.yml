@@ -1,0 +1,53 @@
+# Reusable workflow, consumed by generated repositories. Tier 3: tool version and
+# scan scope belong here, not in the generated caller.
+#
+# SEPARATE FROM _python-ci.yml because nothing here is language-specific — zizmor
+# audits GitHub Actions workflows and dependabot.yml, which every repository has
+# whatever it is written in. On its own its check reads
+# `actions / Workflow analysis` in every repository, so one organization ruleset
+# can require the same name across the fleet. Folded into the Python workflow it
+# would read `python / …` and be grouped with things that do vary by language.
+#
+# Separate from _semgrep.yml too, and that separation is load-bearing: this runs
+# unconditionally while SAST does not, and a shared workflow would need one of
+# them gated with `if:` — which reports as skipped, and GitHub counts a skipped
+# required check as passing.
+name: Reusable workflow analysis
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # -Eeuo pipefail: without it a failing command mid-pipeline is ignored.
+    shell: bash --noprofile --norc -Eeuo pipefail {0}
+
+jobs:
+  workflow-analysis:
+    name: Workflow analysis
+    # Deliberately not a caller input: static analysis reads source and has no
+    # reason to follow the build onto a Windows runner.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # No credentials and no history: unlike Semgrep, zizmor reads the working
+      # tree and runs no git operations of its own. The credentialed checkout and
+      # its artipacked suppression belong in _semgrep.yml, with the steps that
+      # need them.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install zizmor
+        run: python3 -m pip install --quiet --disable-pip-version-check zizmor==1.30.1
+
+      - name: zizmor — GitHub Actions static analysis
+        # Whole repository, not just .github/workflows: zizmor also audits
+        # dependabot.yml. Scanning a narrower path than the pre-commit hook would
+        # let a finding pass CI while failing locally.
+        run: zizmor --no-online-audits .
