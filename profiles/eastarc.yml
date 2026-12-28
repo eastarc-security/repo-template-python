@@ -5,7 +5,7 @@
 workflow_repo: eastarc-security/repo-template-python
 # A commit SHA, never a tag. Resolve with:
 #   gh api repos/eastarc-security/repo-template-python/commits/workflows/vX.Y.Z --jq .sha
-workflow_ref: "0000000000000000000000000000000000000000"
+workflow_ref: "c51a3094a39b2e21adec39325d74385733a166d9"
 workflow_version: workflows/v1.0.0
 # SEMGREP_APP_TOKEN is an ORGANIZATION secret, set once:
 #   gh secret set SEMGREP_APP_TOKEN --org eastarc-security --visibility all

@@ -6,7 +6,7 @@
 # The reusable workflows live in the public eastarc-security/repo-template-python,
 # so personal and organization repositories run the same pinned pipeline.
 workflow_repo: eastarc-security/repo-template-python
-workflow_ref: "0000000000000000000000000000000000000000"
+workflow_ref: "c51a3094a39b2e21adec39325d74385733a166d9"
 workflow_version: workflows/v1.0.0
 # Personal accounts have no organization secrets: set per repository with
 #   gh secret set SEMGREP_APP_TOKEN --repo FlyS3c/<repo>
