@@ -116,6 +116,15 @@ def check_structure(out: Path, sc: dict) -> None:
         fail(f"{sc['name']}: SEMGREP_APP_TOKEN forwarding does not match semgrep_mode")
     if sec["with"]["edition"] != sc["data"].get("semgrep_mode", "ci-community"):
         fail(f"{sc['name']}: security edition is {sec['with']['edition']!r}")
+    # Unconditional: a secret scan that a profile can switch off is the gap
+    # it exists to close. Also no secrets forwarded — it must run on Dependabot.
+    scan = ci["jobs"].get("secrets") or {}
+    if not str(scan.get("uses", "")).endswith(f"_secrets.yml@{SHA}"):
+        # The value is deliberately not printed: it comes from a job keyed
+        # "secrets", which CodeQL's clear-text-logging query treats as secret.
+        fail(f"{sc['name']}: no secrets job pinned to _secrets.yml@profile SHA")
+    if scan.get("secrets") or scan.get("if"):
+        fail(f"{sc['name']}: secrets job is conditional or forwards secrets")
     sca = sc["data"].get("semgrep_sca_mode", "none") == "ci-platform"
     if ("supply-chain" in ci["jobs"]) != sca:
         fail(f"{sc['name']}: supply-chain job presence does not match semgrep_sca_mode")

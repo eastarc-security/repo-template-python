@@ -54,7 +54,7 @@ jobs:
       # findings it INTRODUCES, never by the pre-existing backlog.
       - name: Semgrep — supply chain, diff-aware, blocking
         if: github.event_name == 'pull_request'
-        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        uses: eastarc-security/workflows/semgrep-scan@4086daf41b9d92ae86ae5c947a20339fa9c70c9e # v1.1.0
         with:
           label: SCA
           # --supply-chain restricts this to SCA; without it a deployment with
@@ -86,7 +86,7 @@ jobs:
       # failing if nothing was scanned.
       - name: Semgrep — supply chain, full scan
         if: github.event_name != 'pull_request'
-        uses: eastarc-security/workflows/semgrep-scan@6e1802aabf7fafb1d38d2e53a7b7125dffaf926e # v1.0.1
+        uses: eastarc-security/workflows/semgrep-scan@4086daf41b9d92ae86ae5c947a20339fa9c70c9e # v1.1.0
         with:
           label: SCA
           args: ci --supply-chain --no-suppress-errors
