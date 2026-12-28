@@ -32,6 +32,7 @@ Local hooks (secret scanning, ruff, zizmor): `uv tool install pre-commit && pre-
 {%- endif %}
 | `actions / Workflow analysis` | zizmor on GitHub Actions configuration |
 | `security / SAST` | Semgrep ({{ semgrep_mode }}); on PRs blocks only new high-severity findings |
+| `secrets / Secret scan` | gitleaks over git history: commits a PR adds, the full history on pushes. Findings are redacted; a real one means rotate the secret first |
 {%- if semgrep_sca_mode == 'ci-platform' %}
 | `supply-chain / SCA` | Semgrep Supply Chain on `uv.lock`; on PRs blocks only newly introduced reachable vulnerabilities (Dependabot still opens the update PRs) |
 {%- endif %}

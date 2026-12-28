@@ -17,7 +17,7 @@ errors and a coverage gate, pip-audit, and a non-root container image.
 | **Project** | `pyproject.toml` (uv, hatchling), `<package>/` with `py.typed`, tests, `.python-version` |
 | **Service** (`app_type: service`) | FastAPI app with a `/healthz` endpoint, pydantic-settings config (`<PACKAGE>_*` env vars, `.env.example`), API docs disabled outside development, two-stage Dockerfile running as a non-root user, allow-list `.dockerignore` |
 | **Library** (`app_type: library`) | A typed module and its tests; no server, no container |
-| **CI** | A thin `ci.yml` calling SHA-pinned reusable workflows here: `python / Lint, type-check and test`, `python / Container build` (services), `actions / Workflow analysis` (zizmor), `security / SAST` (Semgrep Code) and `supply-chain / SCA` (Semgrep Supply Chain), both via [`eastarc-security/workflows`](https://github.com/eastarc-security/workflows) |
+| **CI** | A thin `ci.yml` calling SHA-pinned reusable workflows here: `python / Lint, type-check and test`, `python / Container build` (services), `actions / Workflow analysis` (zizmor), `secrets / Secret scan` (gitleaks over git history), `security / SAST` (Semgrep Code) and `supply-chain / SCA` (Semgrep Supply Chain), both via [`eastarc-security/workflows`](https://github.com/eastarc-security/workflows) |
 | **Supply chain** | `uv.lock` with hashes; `exclude-newer = "7 days"` so brand-new releases are not adopted; pip-audit on exactly what is locked; Dependabot for uv, Actions, Docker and pre-commit with a 7-day cooldown |
 | **Guardrails** | `CODEOWNERS`, PR template with a security checklist, pre-commit (gitleaks, ruff, zizmor, hygiene) |
 | **AI assistants** | `CLAUDE.md` for Claude Code and `.github/copilot-instructions.md` for GitHub Copilot code review |
