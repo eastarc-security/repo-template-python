@@ -34,8 +34,9 @@ cd my-project
 uv lock                                     # creates uv.lock — commit it
 git init -b main; git add -A; git commit -m "Initial commit from repo-template-python"
 gh repo create eastarc-security/my-project --private --source . --push
-# personal repos only (the org has an organization secret):
+# personal repos only (the org has organization secrets):
 # gh secret set SEMGREP_APP_TOKEN
+# gh secret set SEMGREP_APP_TOKEN --app dependabot   # Dependabot PRs read Dependabot secrets
 ```
 
 The wizard asks for the project name, package name, description, owner (`@FlyS3c`), service or

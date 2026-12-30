@@ -110,6 +110,11 @@ def check_structure(out: Path, sc: dict) -> None:
         uses = ci["jobs"].get(job, {}).get("uses", "")
         if not uses.endswith(f"@{SHA}"):
             fail(f"{sc['name']}: ci.yml job {job!r} is not pinned to the profile SHA: {uses!r}")
+    # A caller-skipped reusable job never reports its required check name, so a
+    # job-level `if:` blocks every pull request it skips (Dependabot's included).
+    for job_id, job in ci["jobs"].items():
+        if "if" in job:
+            fail(f"{sc['name']}: ci.yml job {job_id!r} has a job-level if: (blocks required checks)")
     sec = ci["jobs"]["security"]
     platform = sc["data"].get("semgrep_mode", "ci-community") == "ci-platform"
     if platform != ("SEMGREP_APP_TOKEN" in str(sec.get("secrets"))):
