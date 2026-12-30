@@ -28,6 +28,31 @@ on:
         type: boolean
         required: false
         default: false
+      postgres-image:
+        description: >-
+          Optional. A PostgreSQL image pinned by digest (name[:tag]@sha256:<64 hex>). When
+          set, it runs on 127.0.0.1:5432 during the tests; its superuser connection is in
+          PGHOST, PGPORT, PGUSER, PGPASSWORD (made for this run) and PGDATABASE, and the
+          container name is in CI_POSTGRES_CONTAINER. Empty: no database.
+        type: string
+        required: false
+        default: ""
+      db-setup-script:
+        description: >-
+          Optional. A repository-relative bash script run after PostgreSQL starts and
+          before the tests (create roles and test databases, export test URLs through
+          GITHUB_ENV). Requires postgres-image. Empty: nothing runs.
+        type: string
+        required: false
+        default: ""
+      audit-ignore-file:
+        description: >-
+          Optional. A repository-relative file of advisories pip-audit may ignore, one per
+          line as "<ID> # <reason>" (CVE-, GHSA- or PYSEC- IDs). A line without a reason
+          fails the build. Empty: nothing is ignored.
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -74,6 +99,59 @@ jobs:
       - name: Mypy
         run: uv run --no-sync mypy .
 
+      - name: Start PostgreSQL
+        # Gated inside the step, not with a job-level if: the check must still run.
+        if: inputs.postgres-image != ''
+        env:
+          IMAGE: ${{ inputs.postgres-image }}
+        run: |
+          # A digest, never only a tag: a tag can be repointed to another image.
+          if ! [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::postgres-image must be pinned by digest: name[:tag]@sha256:<64 hex>"
+            exit 1
+          fi
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          docker run --detach --name ci-postgres --publish 127.0.0.1:5432:5432 \
+            --env POSTGRES_PASSWORD="$password" "$IMAGE" >/dev/null
+          # TCP check: during first-start initialization the image runs a temporary
+          # server on the Unix socket only, so a socket check reports ready too early.
+          for _ in $(seq 1 60); do
+            docker exec ci-postgres pg_isready --quiet --host 127.0.0.1 --username postgres && break
+            sleep 1
+          done
+          if ! docker exec ci-postgres pg_isready --quiet --host 127.0.0.1 --username postgres; then
+            echo "::error::PostgreSQL did not become ready"
+            docker logs ci-postgres 2>&1 | tail -n 40
+            exit 1
+          fi
+          {
+            echo "PGHOST=127.0.0.1"
+            echo "PGPORT=5432"
+            echo "PGUSER=postgres"
+            echo "PGPASSWORD=$password"
+            echo "PGDATABASE=postgres"
+            echo "CI_POSTGRES_CONTAINER=ci-postgres"
+          } >> "$GITHUB_ENV"
+
+      - name: Prepare the database
+        if: inputs.db-setup-script != ''
+        env:
+          SCRIPT: ${{ inputs.db-setup-script }}
+        run: |
+          if [ -z "${CI_POSTGRES_CONTAINER:-}" ]; then
+            echo "::error::db-setup-script needs postgres-image"
+            exit 1
+          fi
+          case "$SCRIPT" in
+            /* | *..* | -*) echo "::error::db-setup-script must be a path inside the repository"; exit 1 ;;
+          esac
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::db-setup-script not found: $SCRIPT"
+            exit 1
+          fi
+          bash --noprofile --norc -Eeuo pipefail "$SCRIPT"
+
       - name: Tests and coverage
         env:
           PACKAGE: ${{ inputs.package }}
@@ -86,13 +164,46 @@ jobs:
 
       - name: Dependency audit
         # Audits exactly what ships: the runtime dependencies from the lockfile,
-        # with hashes, not whatever pip would resolve today.
+        # with hashes, not whatever pip would resolve today. Exceptions come only
+        # from the reviewed audit-ignore-file, each with its reason in the log.
+        env:
+          IGNORE_FILE: ${{ inputs.audit-ignore-file }}
         run: |
+          ignores=()
+          if [ -n "$IGNORE_FILE" ]; then
+            case "$IGNORE_FILE" in
+              /* | *..* | -*) echo "::error::audit-ignore-file must be a path inside the repository"; exit 1 ;;
+            esac
+            if [ ! -f "$IGNORE_FILE" ]; then
+              echo "::error::audit-ignore-file not found: $IGNORE_FILE"
+              exit 1
+            fi
+            id_re='^(CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3}|PYSEC-[0-9]{4}-[0-9]+)$'
+            n=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              n=$((n + 1))
+              line="${line%$'\r'}"
+              [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+              if ! [[ "$line" =~ ^[[:space:]]*([^[:space:]#]+)[[:space:]]+#[[:space:]]*([^[:space:]].*)$ ]]; then
+                echo "::error file=$IGNORE_FILE,line=$n::expected '<ID> # <reason>'"
+                exit 1
+              fi
+              id="${BASH_REMATCH[1]}"
+              reason="${BASH_REMATCH[2]}"
+              if ! [[ "$id" =~ $id_re ]]; then
+                echo "::error file=$IGNORE_FILE,line=$n::not a CVE, GHSA or PYSEC ID: $id"
+                exit 1
+              fi
+              echo "::warning file=$IGNORE_FILE,line=$n::pip-audit ignores $id: $reason"
+              ignores+=(--ignore-vuln "$id")
+            done < "$IGNORE_FILE"
+          fi
           uv export --frozen --no-dev --no-emit-project --format requirements-txt \
             > "$RUNNER_TEMP/requirements.txt"
           uv run --no-sync pip-audit \
             --requirement "$RUNNER_TEMP/requirements.txt" \
-            --require-hashes --disable-pip --progress-spinner off
+            --require-hashes --disable-pip --progress-spinner off \
+            ${ignores[@]+"${ignores[@]}"}
 
   container:
     name: Container build

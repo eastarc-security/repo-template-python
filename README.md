@@ -47,6 +47,33 @@ To receive template changes later, from a clean working tree in the generated re
 copier update --defaults --data-file <path>/profiles/flys3c.yml
 ```
 
+## Optional CI inputs
+
+`_python-ci.yml` takes three optional inputs, all off by default (a caller that sets none gets
+exactly the checks above):
+
+| Input | What it does |
+|---|---|
+| `postgres-image` | Starts PostgreSQL for the tests on `127.0.0.1:5432`. Must be pinned by digest (`postgres:17-bookworm@sha256:...`); a tag alone fails the build. The superuser connection is in `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` (random, made for this run, masked) and `PGDATABASE`; the container name is in `CI_POSTGRES_CONTAINER`, so a script can run that image's own `psql` with `docker exec -i "$CI_POSTGRES_CONTAINER" psql`. |
+| `db-setup-script` | A repository-relative bash script run after PostgreSQL starts and before the tests: create roles and test databases, and export test connection URLs by appending to `$GITHUB_ENV`. Needs `postgres-image`. |
+| `audit-ignore-file` | A repository-relative file of advisories `pip-audit` may ignore, one per line as `<ID> # <reason>` (CVE-, GHSA- or PYSEC- IDs; `#` comment lines and blank lines allowed). A line without a reason, or anything that is not an advisory ID, fails the build. Each ignored ID is shown as a warning with its reason. Keep a removal condition in the reason. |
+
+```yaml
+  python:
+    permissions:
+      contents: read
+    uses: eastarc-security/repo-template-python/.github/workflows/_python-ci.yml@<sha> # workflows/vX.Y.Z
+    with:
+      python-version: "3.12"
+      package: app
+      postgres-image: postgres:17-bookworm@sha256:<digest>
+      db-setup-script: scripts/ci/setup-test-db.sh
+      audit-ignore-file: .pip-audit-ignore
+```
+
+`tests/ci_inputs_check.py` runs these steps' own scripts against good and bad inputs (`--docker`
+also starts the image); Template CI runs it.
+
 ## The tier model
 
 | Tier | Where it lives | Examples |
@@ -87,6 +114,7 @@ deployment (Semgrep → Settings → Products); without it the `SCA` check fails
 uv tool install copier zizmor ; pip install pyyaml
 python tests/generation_check.py          # generates every scenario and runs its full toolchain
 python tests/generation_check.py --fast   # structure and validators only
+python tests/ci_inputs_check.py --docker  # the optional _python-ci inputs (needs bash, Docker)
 ```
 
 CI (`template-ci.yml`) runs the same script, builds and probes the service image, and runs zizmor on

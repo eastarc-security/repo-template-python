@@ -40,6 +40,9 @@ Report findings with a concrete failure scenario (the answers or event that make
    hash-verified dependency installs, gitleaks pre-commit, Semgrep blocking rules.
 - **Generated service defaults**: the Dockerfile runs as a non-root user, `.dockerignore` stays an allow-list, FastAPI docs stay disabled outside development, and `uv sync --locked` (never an unlocked install) is used everywhere.
 6. **Tests.** A template or validator change needs coverage in `tests/generation_check.py` (every scenario generates, then passes its own toolchain; `--fast` for structure and validators).
+   A change to the optional `_python-ci.yml` inputs (`postgres-image`, `db-setup-script`,
+   `audit-ignore-file`) needs a case in `tests/ci_inputs_check.py`: inputs must stay off by default,
+   images digest-pinned, paths inside the repository, and every audit exception reasoned.
 
 ## What to skip
 
