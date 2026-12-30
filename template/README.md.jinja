@@ -43,6 +43,9 @@ Settings that have no file representation:
 {%- if semgrep_mode == 'ci-platform' %}
 
 - `gh secret set SEMGREP_APP_TOKEN` — Semgrep AppSec Platform token (CI SAST fails without it).
+- `gh secret set SEMGREP_APP_TOKEN --app dependabot` — the same token for Dependabot pull
+  requests, which read Dependabot secrets, not Actions secrets. Without it their Semgrep checks
+  fail. (Organization repositories: an organization Dependabot secret covers this.)
 {%- endif %}
 - Settings → Code security: enable **Dependabot alerts**, **secret scanning** and **push protection**.
 - Settings → Rules → Rulesets, for `main`: require a pull request and the status checks above,

@@ -47,12 +47,13 @@ jobs:
       contents: read
     uses: {{ workflow_repo }}/.github/workflows/_secrets.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}
 
+  # No job-level `if:` on any job here. A reusable-workflow job skipped by the
+  # caller reports under the bare job id ("security"), never under its required
+  # check name ("security / SAST"), so the required check never arrives and the
+  # pull request is blocked for good. Dependabot pull requests read DEPENDABOT
+  # secrets, not Actions secrets: with ci-platform, set SEMGREP_APP_TOKEN as a
+  # Dependabot secret too (README). Without it the scan fails visibly.
   security:
-{%- if semgrep_mode == 'ci-platform' %}
-    # Dependabot PRs get no repository secrets, so a ci-platform scan would fail
-    # on every one of them for want of a token, not because of the change.
-    if: github.actor != 'dependabot[bot]'
-{%- endif %}
     permissions:
       contents: read
     uses: {{ workflow_repo }}/.github/workflows/_semgrep.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}
@@ -69,7 +70,6 @@ jobs:
   # Supply Chain blocks a PR only on a newly introduced vulnerable dependency
   # that is reachable from this code. Check name: `supply-chain / SCA`.
   supply-chain:
-    if: github.actor != 'dependabot[bot]'
     permissions:
       contents: read
     uses: {{ workflow_repo }}/.github/workflows/_semgrep-sca.yml@{{ workflow_ref }}{% if workflow_version %} # {{ workflow_version }}{% endif %}

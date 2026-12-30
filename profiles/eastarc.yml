@@ -7,8 +7,10 @@ workflow_repo: eastarc-security/repo-template-python
 #   gh api repos/eastarc-security/repo-template-python/commits/workflows/vX.Y.Z --jq .sha
 workflow_ref: "e68259419361ef2abf17c25718a71126f6d061cb"
 workflow_version: workflows/v1.2.0
-# SEMGREP_APP_TOKEN is an ORGANIZATION secret, set once:
+# SEMGREP_APP_TOKEN is an ORGANIZATION secret, set once for Actions and once
+# for Dependabot (Dependabot pull requests read only Dependabot secrets):
 #   gh secret set SEMGREP_APP_TOKEN --org eastarc-security --visibility all
+#   gh secret set SEMGREP_APP_TOKEN --org eastarc-security --visibility all --app dependabot
 semgrep_mode: ci-platform
 # Supply Chain alongside Dependabot (reachability-aware findings + update PRs).
 semgrep_sca_mode: ci-platform

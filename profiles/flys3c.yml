@@ -10,6 +10,7 @@ workflow_ref: "e68259419361ef2abf17c25718a71126f6d061cb"
 workflow_version: workflows/v1.2.0
 # Personal accounts have no organization secrets: set per repository with
 #   gh secret set SEMGREP_APP_TOKEN --repo FlyS3c/<repo>
+#   gh secret set SEMGREP_APP_TOKEN --repo FlyS3c/<repo> --app dependabot
 semgrep_mode: ci-platform
 semgrep_sca_mode: ci-platform
 dependabot_enabled: true
